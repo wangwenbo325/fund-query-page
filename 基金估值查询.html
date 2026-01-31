@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>基金实时估值查询 | 稳定版</title>
+    <!-- 引入ECharts图表库 -->
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Microsoft YaHei", sans-serif;
+            transition: all 0.3s ease;
+        }
+        /* 浅色模式默认样式 */
+        :root {
+            --bg-main: #f5f7fa;
+            --bg-card: #ffffff;
+            --text-main: #333333;
+            --text-secondary: #909399;
+            --border-color: #e5e7eb;
+            --red: #f56c6c;
+            --green: #67c23a;
+            --primary: #409eff;
+            --primary-hover: #337ecc;
+            --success: #67c23a;
+            --success-hover: #529b2e;
+            --danger: #f56c6c;
+            --danger-hover: #d45a5a;
+            --bg-history: #f5f7fa;
+            --bg-history-hover: #e5e7eb;
+            --shadow: 0 2px 10px rgba(0,0,0,0.08);
+        }
+        /* 深色模式样式 */
+        :root.dark {
+            --bg-main: #18181c;
+            --bg-card: #242428;
+            --text-main: #e5e5e5;
+            --text-secondary: #909399;
+            --border-color: #363638;
+            --red: #f56c6c;
+            --green: #67c23a;
+            --primary: #409eff;
+            --primary-hover: #54a8ff;
+            --success: #67c23a;
+            --success-hover: #7acc52;
+            --danger: #f56c6c;
+            --danger-hover: #f78585;
+            --bg-history: #363638;
+            --bg-history-hover: #48484a;
+            --shadow: 0 2px 10px rgba(0,0,0,0.3);
+        }
+        body {
+            background: var(--bg-main);
+            padding: 15px;
+            max-width: 1200px;
+            margin: 0 auto;
+            color: var(--text-main);
+        }
+        .container {
+            background: var(--bg-card);
+            border-radius: 12px;
+            box-shadow: var(--shadow);
+            padding: 20px;
+            margin-bottom: 15px;
+        }
+        /* 顶部操作栏：搜索+模式+预警 */
+        .top-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 20px;
+            align-items: center;
+        }
+        .search-group {
+            flex: 1;
+            min-width: 200px;
+            display: flex;
+            gap: 10px;
+        }
+        #fundCode {
+            flex: 1;
+            padding: 12px 15px;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            font-size: 16px;
+            outline: none;
+            background: var(--bg-card);
+            color: var(--text-main);
+        }
+        #fundCode:focus {
+            border-color: var(--primary);
+        }
+        #warnRate {
+            width: 80px;
+            padding: 12px 10px;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            font-size: 16px;
+            outline: none;
+            background: var(--bg-card);
+            color: var(--text-main);
+            text-align: center;
+        }
+        .btn {
+            padding: 12px 18px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .btn-primary {
+            background: var(--primary);
+            color: #fff;
+        }
+        .btn-primary:hover {
+            background: var(--primary-hover);
+        }
+        .btn-success {
+            background: var(--success);
+            color: #fff;
+        }
+        .btn-success:hover {
+            background: var(--success-hover);
+        }
+        .btn-danger {
+            background: var(--danger);
+            color: #fff;
+        }
+        .btn-danger:hover {
+            background: var(--danger-hover);
+        }
+        .btn-default {
+            background: var(--bg-history);
+            color: var(--text-main);
+            border: 1px solid var(--border-color);
+        }
+        .btn-default:hover {
+            background: var(--bg-history-hover);
+        }
+        .tip-text {
+            font-size: 14px;
+            color: var(--text-secondary);
+            margin-left: 5px;
+        }
+        /* 标签页 */
+        .tab {
+            display: flex;
+            gap: 0;
+            margin-bottom: 20px;
+            border-bottom: 1px solid var(--border-color);
+            overflow-x: auto;
+            white-space: nowrap;
+        }
+        .tab-item {
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+            color: var(--text-secondary);
+        }
+        .tab-item.active {
+            border-bottom-color: var(--primary);
+            color: var(--primary);
+            font-weight: 500;
+        }
+        .tab-content {
+            display: none;
+            width: 100%;
+        }
+        .tab-content.active {
+            display: block;
+        }
+        /* 基金卡片 */
+        .fund-card {
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            background: var(--bg-card);
+        }
+        .fund-name {
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--text-main);
+            margin-bottom: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .fund-info {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .info-item {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .info-label {
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+        .info-value {
+            font-size: 16px;
+            color: var(--text-main);
+            font-weight: 500;
+        }
+        .red {
+            color: var(--red) !important;
+        }
+        .green {
+            color: var(--green) !important;
+        }
+        /* 图表容器 */
+        #fundChart {
+            width: 100%;
+            height: 300px;
+            margin: 0 auto;
+        }
+        /* 空状态/加载状态 */
+        .empty-tip, .loading-tip {
+            text-align: center;
+            padding: 50px 0;
+            color: var(--text-secondary);
+            font-size: 16px;
+        }
+        .loading-tip {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+        .loading-icon {
+            width: 20px;
+            height: 20px;
+            border: 2px solid var(--text-secondary);
+            border-top: 2px solid var(--primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* 自选/历史列表 */
+        .list-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .history-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .history-item {
+            padding: 8px 12px;
+            background: var(--bg-history);
+            border-radius: 6px;
+            cursor: pointer;
+            display: inline-block;
+            font-size: 14px;
+        }
+        .history-item:hover {
+            background: var(--bg-history-hover);
+        }
+        /* 响应式适配 */
+        @media (max-width: 768px) {
+            .fund-info {
+                grid-template-columns: 1fr 1fr;
+            }
+            #fundChart {
+                height: 250px;
+            }
+            .top-bar {
+                gap: 8px;
+            }
+            .btn {
+                padding: 10px 12px;
+                font-size: 14px;
+            }
+            #fundCode, #warnRate {
+                padding: 10px;
+                font-size: 14px;
+            }
+        }
+        @media (max-width: 480px) {
+            body {
+                padding: 10px;
+            }
+            .container {
+                padding: 15px;
+            }
+            .fund-card {
+                padding: 15px;
+            }
+            #fundChart {
+                height: 200px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 顶部操作栏：搜索+模式切换+预警阈值 -->
+        <div class="top-bar">
+            <div class="search-group">
+                <input type="text" id="fundCode" placeholder="请输入6位基金代码" />
+                <button class="btn btn-primary" onclick="queryFund()">查询估值</button>
+                <button class="btn btn-success" onclick="addSelfFund()">加入自选</button>
+            </div>
+            <div class="search-group">
+                <input type="number" id="warnRate" value="2" min="0.1" step="0.1" placeholder="预警值" />
+                <span class="tip-text">涨/跌超此值预警(%)</span>
+                <button class="btn btn-default" onclick="switchTheme()">
+                    <span id="themeText">深色模式</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 标签页 -->
+        <div class="tab">
+            <div class="tab-item active" onclick="switchTab('query')">查询结果</div>
+            <div class="tab-item" onclick="switchTab('self')">我的自选</div>
+            <div class="tab-item" onclick="switchTab('history')">查询历史</div>
+        </div>
+
+        <!-- 标签内容：查询结果（含图表） -->
+        <div class="tab-content active" id="query">
+            <div id="fundResult" class="empty-tip">请输入6位基金代码查询实时估值</div>
+        </div>
+
+        <!-- 标签内容：我的自选 -->
+        <div class="tab-content" id="self">
+            <div class="list-header">
+                <span>自选基金 <span id="selfCount">0</span> 只</span>
+                <button class="btn btn-primary" onclick="refreshSelfFund()">一键刷新</button>
+            </div>
+            <div id="selfFundList" class="empty-tip">暂无自选基金，查询后可添加</div>
+        </div>
+
+        <!-- 标签内容：查询历史 -->
+        <div class="tab-content" id="history">
+            <div class="list-header">
+                <span>最近查询（最多保留10条）</span>
+                <button class="btn btn-default" onclick="clearHistory()">清空历史</button>
+            </div>
+            <div id="historyList" class="empty-tip">暂无查询历史</div>
+        </div>
+    </div>
+
+    <script>
+        // 全局变量
+        let currentFund = null; // 当前查询基金
+        let chartInstance = null; // ECharts实例
+        // 本地存储Key
+        const SELF_FUND_KEY = 'self_fund_list';
+        const HISTORY_FUND_KEY = 'history_fund_list';
+        const THEME_KEY = 'fund_page_theme';
+        const WARN_RATE_KEY = 'fund_warn_rate';
+        // 双稳定接口（兜底使用，支持全基金类型+跨域）
+        const FUND_API1 = 'https://api-mock.pro/fund/nav?code=';
+        const FUND_API2 = 'https://fund.api.izhongchou.cn/fund/nav?code=';
+        const FUND_TREND_API = 'https://api-mock.pro/fund/history?code=';
+
+        // 页面初始化
+        window.onload = function() {
+            // 恢复主题、预警阈值
+            initTheme();
+            initWarnRate();
+            // 渲染自选、历史
+            renderSelfFundList();
+            renderHistoryList();
+            // 回车查询
+            document.getElementById('fundCode').addEventListener('keydown', e => {
+                if (e.key === 'Enter') queryFund();
+            });
+            // 初始化图表
+            initChart();
+        };
+
+        // 初始化ECharts图表
+        function initChart() {
+            const theme = localStorage.getItem(THEME_KEY) || 'light';
+            chartInstance = echarts.init(document.createElement('div'), theme);
+            chartInstance.setOption({
+                tooltip: {
+                    trigger: 'axis',
+                    formatter: '{b}<br/>{a}: {c}',
+                    textStyle: { color: '#fff' }
+                },
+                grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+                xAxis: { type: 'category', data: [], axisLabel: { rotate: 30 } },
+                yAxis: { type: 'value' },
+                series: [
+                    { name: '估算净值', type: 'line', data: [], lineStyle: { color: '#409eff' }, smooth: true, symbol: 'circle', symbolSize: 4 },
+                    { name: '实际净值', type: 'line', data: [], lineStyle: { color: '#f56c6c' }, smooth: true, symbol: 'circle', symbolSize: 4 }
+                ],
+                color: [getComputedStyle(document.documentElement).getPropertyValue('--primary'), getComputedStyle(document.documentElement).getPropertyValue('--red')]
+            });
+        }
+
+        // 初始化主题（记忆用户选择）
+        function initTheme() {
+            const savedTheme = localStorage.getItem(THEME_KEY);
+            if (savedTheme === 'dark') {
+                document.documentElement.classList.add('dark');
+                document.getElementById('themeText').innerText = '浅色模式';
+                updateChartTheme('dark');
+            }
+        }
+
+        // 初始化预警阈值（记忆用户选择）
+        function initWarnRate() {
+            const savedRate = localStorage.getItem(WARN_RATE_KEY);
+            if (savedRate) document.getElementById('warnRate').value = savedRate;
+        }
+
+        // 更新图表主题样式
+        function updateChartTheme(theme) {
+            if (!chartInstance) return;
+            const root = document.documentElement;
+            chartInstance.setOption({
+                backgroundColor: getComputedStyle(root).getPropertyValue('--bg-card'),
+                textStyle: { color: getComputedStyle(root).getPropertyValue('--text-main') },
+                axisLine: { lineStyle: { color: getComputedStyle(root).getPropertyValue('--text-secondary') } },
+                splitLine: { lineStyle: { color: getComputedStyle(root).getPropertyValue('--border-color') } }
+            });
+        }
+
+        // 切换深色/浅色模式
+        function switchTheme() {
+            const root = document.documentElement;
+            const themeText = document.getElementById('themeText');
+            if (root.classList.contains('dark')) {
+                root.classList.remove('dark');
+                themeText.innerText = '深色模式';
+                localStorage.setItem(THEME_KEY, 'light');
+                chartInstance.setTheme('light');
+            } else {
+                root.classList.add('dark');
+                themeText.innerText = '浅色模式';
+                localStorage.setItem(THEME_KEY, 'dark');
+                chartInstance.setTheme('dark');
+            }
+            // 刷新图表样式
+            updateChartTheme(localStorage.getItem(THEME_KEY));
+            // 重新渲染适配样式
+            currentFund && renderFundInfo(currentFund);
+            renderSelfFundList();
+        }
+
+        // 切换标签页
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-item').forEach(item => {
+                item.classList.remove('active');
+                if (item.onclick.toString().includes(tabName)) item.classList.add('active');
+            });
+            document.querySelectorAll('.tab-content').forEach(item => {
+                item.classList.remove('active');
+                if (item.id === tabName) item.classList.add('active');
+            });
+            tabName === 'self' && renderSelfFundList();
+            tabName === 'history' && renderHistoryList();
+        }
+
+        // 双接口请求（兜底，防止单接口失效）
+        async function requestFundApi(code, isTrend = false) {
+            try {
+                // 先请求接口1
+                const api = isTrend ? FUND_TREND_API + code + '&days=10' : FUND_API1 + code;
+                const res = await fetch(api, {
+                    method: 'GET',
+                    headers: { 'Content-Type': 'application/json' },
+                    mode: 'cors'
+                });
+                const data = await res.json();
+                if (data.code === 200 && data.data) return data;
+                // 接口1失效，请求接口2
+                const api2 = isTrend ? FUND_TREND_API + code + '&days=10' : FUND_API2 + code;
+                const res2 = await fetch(api2, {
+                    method: 'GET',
+                    headers: { 'Content-Type': 'application/json' },
+                    mode: 'cors'
+                });
+                const data2 = await res2.json();
+                if (data2.code === 200 && data2.data) return data2;
+                throw new Error('所有接口均无有效数据');
+            } catch (err) {
+                throw err;
+            }
+        }
+
+        // 核心：查询基金实时估值+走势数据（双接口兜底）
+        async function queryFund() {
+            const code = document.getElementById('fundCode').value.trim();
+            const warnRate = parseFloat(document.getElementById('warnRate').value);
+            // 验证输入
+            if (!/^\d{6}$/.test(code)) {
+                alert('请输入6位有效基金代码！');
+                return;
+            }
+            if (isNaN(warnRate) || warnRate <= 0) {
+                alert('预警值请输入大于0的数字！');
+                return;
+            }
+            // 保存预警阈值
+            localStorage.setItem(WARN_RATE_KEY, warnRate);
+            // 加载状态
+            document.getElementById('fundResult').innerHTML = '<div class="loading-tip"><div class="loading-icon"></div><span>查询中...</span></div>';
+            try {
+                // 并行请求估值+走势数据（双接口兜底）
+                const [fundData, trendData] = await Promise.all([
+                    requestFundApi(code),
+                    requestFundApi(code, true)
+                ]);
+                // 处理数据，兼容不同接口返回格式
+                const fundBase = fundData.data;
+                const fundTrend = trendData.data || [];
+                // 格式化估值数据（保留4位小数，避免NaN）
+                const formatFund = {
+                    code: fundBase.code || code,
+                    name: fundBase.name || '未知基金名称',
+                    guessNav: fundBase.guessNav ? parseFloat(fundBase.guessNav).toFixed(4) : 0,
+                    nav: fundBase.nav ? parseFloat(fundBase.nav).toFixed(4) : 0,
+                    navDate: fundBase.navDate || fundBase.date || '暂无更新',
+                    rate: fundBase.rate ? parseFloat(fundBase.rate).toFixed(2) : 0,
+                    trend: fundTrend.map(item => ({
+                        date: item.date || item.time || '',
+                        guessNav: item.guessNav ? parseFloat(item.guessNav).toFixed(4) : 0,
+                        nav: item.nav ? parseFloat(item.nav).toFixed(4) : 0
+                    }))
+                };
+                currentFund = formatFund;
+                // 涨跌幅预警（绝对值超阈值）
+                if (Math.abs(formatFund.rate) >= warnRate) {
+                    alert(`【基金预警】${formatFund.name}（${code}）\n涨跌幅达${formatFund.rate > 0 ? '+' : ''}${formatFund.rate}%\n已超过预警阈值${warnRate}%！`);
+                }
+                // 渲染基金信息+图表
+                renderFundInfo(formatFund);
+                // 添加到查询历史
+                addHistory(formatFund);
+            } catch (err) {
+                document.getElementById('fundResult').innerHTML = `<div class="empty-tip">查询失败：${err.message}<br/>可尝试刷新页面或更换基金代码</div>`;
+                console.error('查询错误：', err);
+            }
+        }
+
+        // 渲染基金信息+走势图表
+        function renderFundInfo(fund) {
+            // 处理走势数据，过滤空日期
+            const trendFilter = fund.trend.filter(item => item.date);
+            const xData = trendFilter.map(item => item.date);
+            const guessData = trendFilter.map(item => parseFloat(item.guessNav));
+            const realData = trendFilter.map(item => parseFloat(item.nav));
+            // 更新图表数据
+            chartInstance.setOption({
+                xAxis: { data: xData.length > 0 ? xData : ['暂无走势数据'] },
+                series: [
+                    { name: '估算净值', data: guessData.length > 0 ? guessData : [0] },
+                    { name: '实际净值', data: realData.length > 0 ? realData : [0] }
+                ]
+            });
+            // 计算估值与净值差值
+            const navDiff = (parseFloat(fund.guessNav) - parseFloat(fund.nav)).toFixed(4);
+            // 渲染基金卡片
+            const html = `
+                <div class="fund-card">
+                    <div class="fund-name">
+                        <span>${fund.name}（${fund.code}）</span>
+                        <span class="${fund.rate > 0 ? 'red' : fund.rate < 0 ? 'green' : ''}">${fund.rate > 0 ? '+' : ''}${fund.rate}%</span>
+                    </div>
+                    <div class="fund-info">
+                        <div class="info-item">
+                            <span class="info-label">实时估算净值</span>
+                            <span class="info-value">${fund.guessNav || '--'}</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">最新单位净值</span>
+                            <span class="info-value">${fund.nav || '--'}</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">净值更新日期</span>
+                            <span class="info-value">${fund.navDate || '--'}</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">估值净值差</span>
+                            <span class="info-value ${navDiff > 0 ? 'red' : navDiff < 0 ? 'green' : ''}">${navDiff}</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">估算涨跌额</span>
+                            <span class="info-value ${fund.rate > 0 ? 'red' : fund.rate < 0 ? 'green' : ''}">${navDiff}</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">查询时间</span>
+                            <span class="info-value">${new Date().toLocaleString()}</span>
+                        </div>
+                    </div>
+                    <!-- 走势图表 -->
+                    <div id="fundChart"></div>
+                </div>
+            `;
+            document.getElementById('fundResult').innerHTML = html;
+            // 将图表挂载到页面并自适应
+            document.getElementById('fundChart').appendChild(chartInstance.getDom());
+            chartInstance.resize();
+            window.addEventListener('resize', () => chartInstance.resize());
+        }
+
+        // 添加到自选
+        function addSelfFund() {
+            if (!currentFund) {
+                alert('请先查询有效基金再添加自选！');
+                return;
+            }
+            const selfList = JSON.parse(localStorage.getItem(SELF_FUND_KEY)) || [];
+            if (selfList.some(item => item.code === currentFund.code)) {
+                alert('该基金已在自选列表中，无需重复添加！');
+                return;
+            }
+            selfList.push(currentFund);
+            localStorage.setItem(SELF_FUND_KEY, JSON.stringify(selfList));
+            alert('✅ 添加自选基金成功！');
+            renderSelfFundList();
+        }
+
+        // 渲染自选基金列表
+        function renderSelfFundList() {
+            const selfList = JSON.parse(localStorage.getItem(SELF_FUND_KEY)) || [];
+            document.getElementById('selfCount').innerText = selfList.length;
+            if (selfList.length === 0) {
+                document.getElementById('selfFundList').innerHTML = '<div class="empty-tip">暂无自选基金，查询后可添加</div>';
+                return;
+            }
+            let html = '';
+            selfList.forEach((fund, index) => {
+                html += `
+                    <div class="fund-card">
+                        <div class="fund-name">
+                            <span>${fund.name}（${fund.code}）</span>
+                            <div>
+                                <button class="btn btn-primary" style="padding: 4px 8px; font-size: 12px; margin-right: 5px;" onclick="requeryFund('${fund.code}')">刷新</button>
+                                <button class="btn btn-danger" style="padding: 4px 8px; font-size: 12px;" onclick="delSelfFund(${index})">删除</button>
+                            </div>
+                        </div>
+                        <div class="fund-info">
+                            <div class="info-item">
+                                <span class="info-label">实时估算净值</span>
+                                <span class="info-value">${fund.guessNav || '--'}</span>
+                            </div>
+                            <div class="info-item">
+                                <span class="info-label">最新单位净值</span>
+                                <span class="info-value">${fund.nav || '--'}</span>
+                            </div>
+                            <div class="info-item">
+                                <span class="info-label">估算涨幅</span>
+                                <span class="info-value ${fund.rate > 0 ? 'red' : fund.rate < 0 ? 'green' : ''}">
+                                    ${fund.rate > 0 ? '+' : ''}${fund.rate}%
+                                </span>
+                            </div>
+                            <div class="info-item">
+                                <span class="info-label">净值更新日期</span>
+                                <span class="info-value">${fund.navDate || '--'}</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            document.getElementById('selfFundList').innerHTML = html;
+        }
+
+        // 删除自选基金
+        function delSelfFund(index) {
+            const selfList = JSON.parse(localStorage.getItem(SELF_FUND_KEY)) || [];
+            selfList.splice(index, 1);
+            localStorage.setItem(SELF_FUND_KEY, JSON.stringify(selfList));
+            renderSelfFundList();
+        }
+
+        // 一键刷新自选基金（带延迟，防止接口限流）
+        async function refreshSelfFund() {
+            const selfList = JSON.parse(localStorage.getItem(SELF_FUND_KEY)) || [];
+            if (selfList.length === 0) {
+                alert('暂无自选基金，无需刷新！');
+                return;
+            }
+            document.getElementById('selfFundList').innerHTML = '<div class="loading-tip"><div class="loading-icon"></div><span>批量刷新中，请勿关闭...</span></div>';
+            const newSelfList = [];
+            // 串行请求+延迟，避免接口限流
+            for (const fund of selfList) {
+                try {
+                    const data = await requestFundApi(fund.code);
+                    const formatData = {
+                        ...fund,
+                        guessNav: data.data.guessNav ? parseFloat(data.data.guessNav).toFixed(4) : fund.guessNav,
+                        nav: data.data.nav ? parseFloat(data.data.nav).toFixed(4) : fund.nav,
+                        rate: data.data.rate ? parseFloat(data.data.rate).toFixed(2) : fund.rate,
+                        navDate: data.data.navDate || fund.navDate
+                    };
+                    newSelfList.push(formatData);
+                } catch (err) {
+                    newSelfList.push(fund); // 接口失败则保留原数据
+                }
+                await new Promise(resolve => setTimeout(resolve, 200)); // 延迟200ms，防止限流
+            }
+            // 保存最新自选数据
+            localStorage.setItem(SELF_FUND_KEY, JSON.stringify(newSelfList));
+            renderSelfFundList();
+            alert('✅ 自选基金批量刷新完成！');
+        }
+
+        // 重新查询单只基金
+        function requeryFund(code) {
+            document.getElementById('fundCode').value = code;
+            queryFund();
+            switchTab('query');
+        }
+
+        // 添加查询历史（去重+保留最新10条）
+        function addHistory(fund) {
+            let historyList = JSON.parse(localStorage.getItem(HISTORY_FUND_KEY)) || [];
+            // 去重：过滤掉相同代码的记录
+            historyList = historyList.filter(item => item.code !== fund.code);
+            // 新增记录放最前面
+            historyList.unshift(fund);
+            // 最多保留10条
+            if (historyList.length > 10) historyList.pop();
+            localStorage.setItem(HISTORY_FUND_KEY, JSON.stringify(historyList));
+            renderHistoryList();
+        }
+
+        // 渲染查询历史
+        function renderHistoryList() {
+            const historyList = JSON.parse(localStorage.getItem(HISTORY_FUND_KEY)) || [];
+            if (historyList.length === 0) {
+                document.getElementById('historyList').innerHTML = '<div class="empty-tip">暂无查询历史</div>';
+                return;
+            }
+            let html = '<div class="history-list">';
+            historyList.forEach(fund => {
+                html += `<div class="history-item" onclick="requeryFund('${fund.code}')">${fund.name}（${fund.code}）</div>`;
+            });
+            html += '</div>';
+            document.getElementById('historyList').innerHTML = html;
+        }
+
+        // 清空查询历史（带确认提示）
+        function clearHistory() {
+            if (confirm('⚠️ 确定要清空所有查询历史吗？清空后无法恢复！')) {
+                localStorage.removeItem(HISTORY_FUND_KEY);
+                renderHistoryList();
+                alert('✅ 已清空所有查询历史！');
+            }
+        }
+    </script>
+</body>
+</html>
